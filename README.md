@@ -22,38 +22,9 @@ ReadingPal is a library management system for catalogue discovery, membership ma
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Browser["Member / administrator"]
-    Web["React SPA"]
-    Browser --> Web
-    Web -->|REST / JWT| User["User Service"]
-    Web -->|REST / JWT| Inventory["Inventory Service"]
-    Web -->|REST / JWT| Lending["Lending Service"]
-    Web -->|REST / JWT| Notification["Notification Service"]
+![ReadingPal microservices and Azure deployment architecture](docs/architecture.png)
 
-    Lending -->|Membership and user lookup| User
-    Lending -->|Availability, checkout, return| Inventory
-    Notification -->|Customer name lookup| User
-    Notification -->|Book title lookup| Inventory
-
-    subgraph Data["MySQL server - separate databases"]
-        UDB[("User DB")]
-        IDB[("Inventory DB")]
-        LDB[("Lending DB")]
-        NDB[("Notification DB")]
-    end
-    User --> UDB
-    Inventory --> IDB
-    Lending --> LDB
-    Notification --> NDB
-
-    Inventory -. Catalogue events .-> Kafka["Apache Kafka"]
-    Lending -. Lending outbox events .-> Kafka
-    Kafka -. Consume events .-> Notification
-```
-
-Solid arrows represent synchronous calls and database access. Dashed arrows represent asynchronous Kafka messages. The frontend uses four configurable service base URLs in [api.ts](frontend/src/config/api.ts). Each backend validates JWTs and enforces its own role restrictions where required.
+Solid blue lines represent synchronous communication and database access. Dashed purple lines represent Kafka event communication. Lending and Notification call User and Inventory over REST. Each service accesses its own database on a shared MySQL Flexible Server. App Service hosts the four APIs, while Kafka runs in Azure Container Instances and MySQL runs as a separate Azure resource. The frontend uses four configurable service base URLs in [api.ts](frontend/src/config/api.ts). Each backend validates JWTs and enforces its own role restrictions where required.
 
 ### Service responsibilities
 
