@@ -2,8 +2,6 @@
 
 ReadingPal is a library management system for catalogue discovery, membership management, reservations, borrowing, returns and in-app notifications. A React single-page application communicates with four ASP.NET Core microservices through REST APIs. The services own separate MySQL databases and use Apache Kafka for asynchronous catalogue and lending events.
 
-**Deployment status:** the application was previously deployed to Azure. The Azure infrastructure is currently offline. This README describes the implementation on `develop` and the available local development environment.
-
 ## Features
 
 - **Members:** registration, sign-in, profile management, catalogue search and filtering, author pages, curated lists, favourites, reservations, cancellation of pending reservations, borrowing history and unpaid fines.
@@ -19,7 +17,7 @@ ReadingPal is a library management system for catalogue discovery, membership ma
 | Backend | ASP.NET Core Web API (.NET 10), Entity Framework Core, Pomelo MySQL provider, JWT bearer authentication, BCrypt, OpenAPI/Swagger UI |
 | Data and messaging | MySQL 8.4, Apache Kafka 4.1.2 (KRaft locally), Confluent.Kafka |
 | Delivery | Docker, Docker Compose, GitHub Actions, GitHub Container Registry (GHCR) |
-| Previous Azure hosting | App Service, Static Web Apps, Container Instances, Azure Database for MySQL Flexible Server, Application Insights |
+| Azure deployment | App Service, Static Web Apps, Container Instances, Azure Database for MySQL Flexible Server, Application Insights |
 | Testing | xUnit, Moq, EF Core InMemory, ASP.NET Core WebApplicationFactory, Selenium WebDriver, JMeter, Stryker.NET (contribution branch) |
 
 ## Architecture
@@ -66,7 +64,7 @@ Solid arrows represent synchronous calls and database access. Dashed arrows repr
 | [Lending](services/lending-service/) | Reservations, checkout/return coordination, loan history, fines and event outbox | `ReadingPal_lending` | 5148 |
 | [Notification](services/notification-service/) | Member/admin notifications, read tracking and projected reservation/book-deletion state | `ReadingPal_notification` | 5003 |
 
-Each service has an EF Core DbContext and migrations. Locally, the root Compose file starts one MySQL container with a persistent volume. The MySQL initializer creates the User database, and `db-init` creates the other service databases and grants the application account access. Azure previously used one MySQL Flexible Server with separate databases configured through each service's connection string.
+Each service has an EF Core DbContext and migrations. Locally, the root Compose file starts one MySQL container with a persistent volume. The MySQL initializer creates the User database, and `db-init` creates the other service databases and grants the application account access. The Azure deployment architecture uses one MySQL Flexible Server with separate databases configured through each service's connection string.
 
 ### Communication and reliability
 
@@ -83,7 +81,7 @@ The Notification background consumer subscribes to all ten topics. It records no
 
 - The frontend connects directly to the services. There is no API gateway or centralized rate limiter.
 - Inventory persists catalogue changes before publishing to Kafka. A broker failure can leave a saved change without its corresponding event. Lending's outbox provides retryable event delivery for its own operations. Inventory copy updates use REST.
-- Local Kafka uses a single broker, replication factor one, plaintext connections and disabled automatic topic creation. The previous Azure broker also used a public plaintext listener without SASL authentication and lacked persistent broker storage. These configurations have limited security and availability.
+- Local Kafka uses a single broker, replication factor one, plaintext connections and disabled automatic topic creation. The documented Azure Kafka configuration uses a public plaintext listener without SASL authentication or persistent broker storage. These configurations have limited security and availability.
 - Each service exposes `/health`, which returns a simple application response. It does not verify MySQL or Kafka readiness. Swagger UI is available at `/swagger`.
 - Loan renewals and fine payment are outside the implemented lending workflow. Development configuration includes demo credentials and must be overridden for other environments.
 
@@ -98,7 +96,7 @@ Prerequisites: Docker Desktop or Docker Engine with Compose and Linux containers
    if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
    ```
 
-   Set local-only database credentials and a shared JWT signing key of at least 32 bytes in the root `.env` (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`). Keep `MYSQL_DATABASE` and `USER_DB_NAME` aligned. Configure a synthetic development administrator using the User Service's `AdminCredentials` settings or local Compose environment overrides. Use the four local service URLs in `frontend/.env`, adjusting them if ports change. The frontend has historical remote URL defaults for User and Inventory, so explicit local configuration is important while Azure is offline.
+   Set local-only database credentials and a shared JWT signing key of at least 32 bytes in the root `.env` (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`). Keep `MYSQL_DATABASE` and `USER_DB_NAME` aligned. Configure a synthetic development administrator using the User Service's `AdminCredentials` settings or local Compose environment overrides. Configure all four local service URLs in `frontend/.env` and adjust them if ports change, since User and Inventory default to Azure URLs.
 
 2. Start Kafka before the application stack. The separate Compose project creates the external `readingpal-events` network and initializes all ten topics.
 
@@ -130,7 +128,7 @@ Prerequisites: Docker Desktop or Docker Engine with Compose and Linux containers
 
    Named volumes preserve local databases and Kafka data between runs. Use disposable test data and keep environment files out of version control.
 
-## CI/CD and previous Azure deployment
+## CI/CD and Azure deployment
 
 The four backend Dockerfiles use multi-stage .NET SDK and ASP.NET runtime builds. User and Inventory build from the repository root, while Lending and Notification use their service directories. Each service publishes container port 8080.
 
@@ -151,12 +149,12 @@ flowchart TD
     Checks --> Main{"Successful CI on main push?"}
     Main -->|Yes| CD["Backend CD configuration"]
     CD --> GHCR["Commit-tagged images in GHCR"]
-    GHCR --> App["Azure App Service (previous deployment)"]
+    GHCR --> App["Azure App Service"]
     Change -->|Main push or PR| SWA["Static Web Apps workflow"]
-    SWA --> Site["Azure Static Web Apps (previous deployment)"]
+    SWA --> Site["Azure Static Web Apps"]
 ```
 
-The previously deployed Azure architecture hosted the four containerized APIs on App Service, the SPA on Static Web Apps, Kafka in Azure Container Instances and service databases on Azure Database for MySQL Flexible Server. All four APIs include Application Insights integration, enabled when telemetry configuration is supplied. Azure resources are offline. Repository workflows retain deployment triggers and configuration, so avoid triggering deployment or manually dispatching CD while offline. The repository does not establish a dedicated staging environment.
+The Azure deployment architecture consists of four containerized APIs on App Service, the SPA on Static Web Apps, Kafka in Azure Container Instances and service databases on Azure Database for MySQL Flexible Server. All four APIs include Application Insights integration, enabled when telemetry configuration is supplied. The repository does not establish a dedicated staging environment.
 
 ## Testing
 
@@ -214,4 +212,4 @@ ReadingPal/
 
 Development integrates through `develop` and uses reviewed pull requests into `main`. Feature branches normally start from `develop` and use Jira issue keys where applicable (for example, `feature/YRP-199-reserve-a-book`).
 
-Additional reference material: [Lending developer guide](docs/lending-service.md), [local Kafka configuration](infrastructure/kafka/README.md), [deployment history](docs/deployment.md), [ASE load testing guide](tests/ASE%20Assignment/Load%20Testing%20%28Jmeter%29/README.md). Older deployment and Kafka documents contain historical infrastructure status and setup details.
+Additional reference material: [Lending developer guide](docs/lending-service.md), [local Kafka configuration](infrastructure/kafka/README.md), [deployment history](docs/deployment.md), [ASE load testing guide](tests/ASE%20Assignment/Load%20Testing%20%28Jmeter%29/README.md).
